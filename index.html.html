@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Loading...</title>
+    <style>
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: white; cursor: text; font-family: sans-serif;
+            overflow: hidden;
+        }
+        .loading {
+            position: fixed; top: 15px; left: 15px;
+            font-size: 24px; font-weight: bold; color: #333;
+            user-select: none; pointer-events: none; z-index: 10;
+        }
+        .dots::after {
+            content: ''; animation: blink 1.5s infinite steps(4, start);
+        }
+        @keyframes blink {
+            0% { content: ''; } 25% { content: '.'; }
+            50% { content: '..'; } 75% { content: '...'; } 100% { content: ''; }
+        }
+        .write-zone {
+            width: 100%; height: 100vh; padding: 40px;
+            box-sizing: border-box; font-size: 24px; outline: none; 
+            white-space: pre-wrap; z-index: 5; position: relative; color: #222;
+        }
+        #ai-response {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 36px; font-weight: bold; color: #000; text-align: center;
+            width: 80%; z-index: 6; user-select: none; pointer-events: none;
+        }
+        #screamer, #hand-screamer {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: black; font-family: monospace; z-index: 9999; user-select: none;
+            justify-content: center; align-items: center; text-align: center;
+        }
+        #screamer { color: #ff0000; font-size: 10px; line-height: 1.1; }
+        #hand-screamer { color: #00ff00; font-size: 14px; line-height: 1.2; }
+        #snake-game {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: #f0f0f0; z-index: 9998; font-family: monospace; font-size: 24px;
+            justify-content: center; align-items: center; flex-direction: column; user-select: none;
+        }
+        #game-board { background-color: #fff; border: 4px solid #333; line-height: 1; letter-spacing: 2px; white-space: pre; padding: 10px; color: #000; }
+        #paint-zone { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: white; z-index: 9997; }
+        #paint-canvas { cursor: crosshair; display: block; }
+        .clear-btn { position: fixed; top: 15px; right: 15px; padding: 10px 20px; font-size: 16px; font-weight: bold; background-color: black; color: white; border: none; cursor: pointer; border-radius: 5px; user-select: none; }
+    </style>
+</head>
+<body>
+
+    <div class="loading">loading<span class="dots"></span></div>
+    <div class="write-zone" id="zone" contenteditable="true" autofocus></div>
+    <div id="ai-response"></div>
+
+    <div id="screamer"><pre>
+      XXXXXXXXXXXXXXXXXXXXXXXXX
+    XXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+  XXXXX  XXXXX         XXXXX  XXXXX
+ XXXXXX   XXX           XXX   XXXXXX
+XXXXXXX                       XXXXXXX
+XXXXXX                         XXXXXX
+ XXXXX     X  X     X  X      XXXXX
+  XXXX     X  X     X  X      XXXX
+   XXXX    X  X     X  X     XXXX
+    XXXX                    XXXX
+     XXXXXX  XXXXXXXXXX  XXXXXX
+       XXXXXXXXXXXXXXXXXXXXXX
+         XXXXXXXXXXXXXXXXXX
+    </pre></div>
+
+    <div id="hand-screamer"><pre>
+             _
+
+            | |
+            | |
+            | |
+       _    | |    _
+
+      | |   | |   | |
+      | |   | |   | |
+     _|_|___|_|___|_|_
+    /                 \
+
+    |                 |
+    |                 |
+    \_________________/
+    </pre></div>
+
+    <div id="snake-game"><div id="game-board"></div></div>
+    <div id="paint-zone"><button class="clear-btn" id="clear-canvas">Очистить всё</button><canvas id="paint-canvas"></canvas></div>
+
+    <script>
+        const zone = document.getElementById('zone');
+        const aiResponse = document.getElementById('ai-response');
+        const screamer = document.getElementById('screamer');
+        const handScreamer = document.getElementById('hand-screamer');
+        const snakeGame = document.getElementById('snake-game');
+        const boardElement = document.getElementById('game-board');
+        const paintZone = document.getElementById('paint-zone');
+        const canvas = document.getElementById('paint-canvas');
+        const ctx = canvas.getContext('2d');
+        const clearBtn = document.getElementById('clear-canvas');
+
+        // Короткие ответы маленького ИИ (максимум 3 слова)
+        const aiAnswers = {
+            "привет": ["Привет! Чего надо?", "Здорово, пиши сюда.", "О, привет тебе!"],
+            "как дела": ["Нормально. Сижу тут.", "Всё отлично. Жду.", "Моргаю белым экраном."],
+            "кто ты": ["Дух этого сайта.", "Твой личный бот.", "Просто набор букв."],
+            "песня": ["Пой! Я слушаю.", "Давай свой припев!", "Включай музыку громче!"],
+            "дурак": ["Сам ты дурак!", "Эй, полегче там!", "Кто обзывается — сам..."],
+            "что делать": ["Пиши 'яндекс' скорее.", "Вводи код '7246'.", "Просто отдыхай тут."]
+        };
+
+        zone.addEventListener('keydown', (e) => { if (e.key !== 'Enter') aiResponse.style.opacity = '0'; });
+
+        zone.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const userText = zone.innerText.trim().toLowerCase();
+                zone.innerText = "";
+                aiResponse.style.opacity = '1';
+
+                if (userText.includes('хуй')) { screamer.style.display = 'flex'; setTimeout(() => { location.reload(); }, 1200); return; }
+                if (userText.includes('яндекс')) { startSnake(); return; }
+                if (userText.includes('7246')) { startPaint(); return; }
+                if (userText.includes('1ц2л')) { handScreamer.style.display = 'flex'; setTimeout(() => { location.reload(); }, 1200); return; }
+
+                let botSaid = "Не понял тебя...";
+                for (let key in aiAnswers) {
+                    if (userText.includes(key)) {
+                        botSaid = aiAnswers[key][Math.floor(Math.random() * aiAnswers[key].length)];
+                        break;
+                    }
+                }
+                aiResponse.innerText = botSaid;
+            }
+        });
+
+        // --- ЗМЕЙКА ---
+        const COLS = 20, ROWS = 20;
+        let snake = [], foods = [], dir = { x: 0, y: -1 }, nextDir = { x: 0, y: -1 }, gameInterval = null;
+        function startSnake() {
+            snakeGame.style.display = 'flex'; snake = [{x: 10, y: 10}, {x: 10, y: 11}, {x: 10, y: 12}]; dir = { x: 0, y: -1 }; nextDir = { x: 0, y: -1 }; foods = [];
+            for(let i=0; i<(Math.floor(Math.random()*3)+1); i++) foods.push({ x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS) });
+            document.addEventListener('keydown', handleDirection); gameInterval = setInterval(gameTick, 150);
+        }
+        function handleDirection(e) {
+            if (e.key === 'ArrowUp' && dir.y === 0) nextDir = { x: 0, y: -1 };
+            if (e.key === 'ArrowDown' && dir.y === 0) nextDir = { x: 0, y: 1 };
+            if (e.key === 'ArrowLeft' && dir.x === 0) nextDir = { x: -1, y: 0 };
+            if (e.key === 'ArrowRight' && dir.x === 0) nextDir = { x: 1, y: 0 };
+            if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+        }
+        function gameTick() {
+            dir = nextDir; const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+            if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS || snake.some(s => s.x === head.x && s.y === head.y)) {
+                clearInterval(gameInterval); document.removeEventListener('keydown', handleDirection); location.reload(); return;
+            }
+            snake.unshift(head); let foodIndex = foods.findIndex(f => f.x === head.x && f.y === head.y);
+            if (foodIndex !== -1) {
+                foods.splice(foodIndex, 1);
+                if (foods.length === 0) { for(let i=0; i<(Math.floor(Math.random()*3)+1); i++) foods.push({ x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS) }); }
+            } else snake.pop();
+            drawBoard();
+        }
+        function drawBoard() {
+            let boardStr = "";
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    if (snake[0].x === x && snake[0].y === y) boardStr += "0";
+                    else if (snake.some(s => s.x === x && s.y === y)) boardStr += "•";
+                    else if (foods.some(f => f.x === x && f.y === y)) boardStr += "☎";
+                    else boardStr += " ";
+                }
+                boardStr += "\n";
+            }
+            boardElement.textContent = boardStr;
+        }
+
+        // --- PAINT ---
+        let isDrawing = false;
+        function startPaint() {
+            paintZone.style.display = 'block'; resizeCanvas(); window.addEventListener('resize', resizeCanvas);
+            canvas.addEventListener('mousedown', (e) => { isDrawing = true; draw(e); }); canvas.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', () => { isDrawing = false; ctx.beginPath(); });
+            clearBtn.addEventListener('click', () => ctx.clearRect(0, 0, canvas.width, canvas.height));
+        }
+        function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.strokeStyle = 'black'; }
+        function draw(e) { if (!isDrawing) return; ctx.lineTo(e.clientX, e.clientY); ctx.stroke(); ctx.beginPath(); ctx.moveTo(e.clientX, e.clientY); }
+    </script>
+</body>
+</html>
